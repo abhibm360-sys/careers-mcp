@@ -1,0 +1,36 @@
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * 1"   # weekly: catch job-board API changes
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - name: Offline tests
+        run: python tests/test_offline.py
+      - name: Live tests (real public job boards)
+        run: python tests/test_live.py
+      - name: Starts as an MCP stdio server
+        run: |
+          python - <<'PY'
+          import asyncio
+          from mcp import Client, StdioServerParameters
+          async def main():
+              async with Client(StdioServerParameters(command="careers-mcp")) as c:
+                  print(sorted(t.name for t in (await c.list_tools()).tools))
+          asyncio.run(main())
+          PY
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t careers-mcp .
