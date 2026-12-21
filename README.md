@@ -1,5 +1,7 @@
 # careers-mcp
 
+[![careers-mcp MCP server](https://glama.ai/mcp/servers/abhibm360-sys/careers-mcp/badges/score.svg)](https://glama.ai/mcp/servers/abhibm360-sys/careers-mcp)
+
 An MCP server that gives Claude, ChatGPT, Cursor or any MCP client **live job openings straight from company career pages**.
 
 It reads the public job-board APIs that applicant tracking systems publish so companies can show their jobs on their own websites:
@@ -98,3 +100,7 @@ python tests/test_live.py      # real public boards
 ```
 
 MIT licence.
+
+## Try it on Glama
+
+The [Glama listing](https://glama.ai/mcp/servers/abhibm360-sys/careers-mcp) shows the tools, their quality score, and lets you try the server in the MCP Inspector.
