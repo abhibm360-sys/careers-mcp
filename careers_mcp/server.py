@@ -12,10 +12,12 @@ import logging
 import re
 from collections import Counter
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Annotated, Any
 
 import httpx
 from mcp.server import MCPServer
+from mcp.types import ToolAnnotations
+from pydantic import Field
 
 from .ats import FETCHERS, UA, smartrecruiters, smartrecruiters_details, workday, workday_details
 from .detect import discover, parse
@@ -32,7 +34,18 @@ INSTRUCTIONS = """Live job openings straight from company career pages.
 Workday boards are read one request at a time (Workday rate-limits), so large Workday searches take longer."""
 
 mcp = MCPServer(name="careers-mcp", title="Company Careers (live job openings)", instructions=INSTRUCTIONS,
-                version="0.1.0", website_url="https://github.com/abhibm360-sys/apify-actors/tree/main/careers-mcp")
+                version="0.1.1", website_url="https://github.com/abhibm360-sys/careers-mcp")
+
+# All three tools only read public job-board APIs: nothing is written, no account is needed.
+READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=True)
+
+Company = Annotated[str, Field(description="The company to look up: its website (stripe.com), its careers page URL, "
+                                           "or a board written as ats:slug (greenhouse:stripe). Workday companies "
+                                           "need their careers URL (…myworkdayjobs.com/…), not a name.")]
+Keywords = Annotated[list[str] | None, Field(description="Optional words to match in the job title, department or "
+                                                         "team; a job matches if any word is found. Example: "
+                                                         "[\"engineer\", \"data\"].")]
+PostedWithin = Annotated[int | None, Field(description="Optional: only jobs posted in the last N days.", ge=1)]
 
 
 # ------------------------------------------------------------------ filters (same rules as the Apify Actor)
@@ -167,9 +180,13 @@ def _compact(j: dict, desc_chars: int) -> dict:
 
 
 # ------------------------------------------------------------------ tools
-@mcp.tool(description="Find which applicant tracking system (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, "
-                      "Recruitee, Workday) and which job board a company uses. Input: website, careers URL or name.")
-async def find_job_board(company: str) -> dict:
+@mcp.tool(title="Find a company's job board", annotations=READ_ONLY, description=(
+    "Find which applicant tracking system (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee or "
+    "Workday) a company uses for its career site, and the board's ID and URL. Use it to check that a company "
+    "is supported, or to get the exact board to pass to search_jobs; it does not list jobs. Read-only: it "
+    "makes a few public web requests and needs no API key. Returns found=false with a hint when no supported "
+    "board is found."))
+async def find_job_board(company: Company) -> dict:
     async with _client() as http:
         boards = await _boards(http, company)
     if not boards:
@@ -179,14 +196,28 @@ async def find_job_board(company: str) -> dict:
             "boards": [{"ats": a, "board": s, "boardUrl": _board_url(a, s)} for a, s in boards]}
 
 
-@mcp.tool(description="Live open jobs at one company, newest first, read from its own career site. Filters: keywords "
-                      "(match title, department or team; any of them), exclude_keywords (title), locations (any; remote "
-                      "jobs are kept), remote_only, departments, posted_within_days. Set include_description for the "
-                      "job text (longer answers).")
-async def search_jobs(company: str, keywords: list[str] | None = None, exclude_keywords: list[str] | None = None,
-                      locations: list[str] | None = None, departments: list[str] | None = None,
-                      remote_only: bool = False, posted_within_days: int | None = None, max_results: int = 20,
-                      include_description: bool = False) -> dict:
+@mcp.tool(title="Search one company's open jobs", annotations=READ_ONLY, description=(
+    "List the live open jobs at ONE company, newest first, read from its own career site at call time. Use it "
+    "to find specific roles at a company; to compare several companies use hiring_summary instead. All filters "
+    "are optional and combine with AND. Returns, per job board: company name, total open jobs, and the jobs "
+    "(title, department, location, remote flag, posted date, URL, salary when published). Read-only, no API "
+    "key; usually a few seconds, longer for large Workday boards."))
+async def search_jobs(
+        company: Company,
+        keywords: Keywords = None,
+        exclude_keywords: Annotated[list[str] | None, Field(
+            description="Optional words that remove a job when found in its title. Example: [\"intern\"].")] = None,
+        locations: Annotated[list[str] | None, Field(
+            description="Optional place names; a job matches if its location contains any of them. Remote jobs "
+                        "are always kept.")] = None,
+        departments: Annotated[list[str] | None, Field(
+            description="Optional department or team names to keep (any of them).")] = None,
+        remote_only: Annotated[bool, Field(description="Only return jobs marked remote.")] = False,
+        posted_within_days: PostedWithin = None,
+        max_results: Annotated[int, Field(description="Most jobs to return per board, 1 to 100.", ge=1, le=100)] = 20,
+        include_description: Annotated[bool, Field(
+            description="Also return each job's description text (up to 4,000 characters each). Makes the "
+                        "answer much longer; leave off unless the text is needed.")] = False) -> dict:
     cap = max(1, min(int(max_results or 20), 100))
     f = _filters(keywords, exclude_keywords, departments, locations, remote_only, posted_within_days)
     async with _client() as http:
@@ -208,10 +239,17 @@ async def search_jobs(company: str, keywords: list[str] | None = None, exclude_k
             "retrievedAt": datetime.now(timezone.utc).isoformat(timespec="seconds")}
 
 
-@mcp.tool(description="Hiring signal for up to 10 companies: open roles, roles matching optional keywords, top "
-                      "departments and locations, and the newest postings. Good for comparing who is hiring for what.")
-async def hiring_summary(companies: list[str], keywords: list[str] | None = None,
-                         posted_within_days: int | None = None) -> dict:
+@mcp.tool(title="Compare hiring across companies", annotations=READ_ONLY, description=(
+    "Summarise hiring at up to 10 companies in one call: total open roles, roles matching optional keywords, "
+    "top 5 departments and locations, share of remote roles, and the 3 newest postings with links. Use it to "
+    "compare who is hiring and for what; use search_jobs to list one company's individual jobs. Companies "
+    "that can't be found come back with found=false instead of failing the call. Read-only, no API key."))
+async def hiring_summary(
+        companies: Annotated[list[str], Field(
+            description="1 to 10 companies, each given the same way as for search_jobs (website, careers URL "
+                        "or ats:slug). Extra entries are ignored.")],
+        keywords: Keywords = None,
+        posted_within_days: PostedWithin = None) -> dict:
     companies = [c for c in (companies or []) if str(c).strip()][:10]
     f = _filters(keywords, days=posted_within_days)
     sem = asyncio.Semaphore(3)

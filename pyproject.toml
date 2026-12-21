@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "careers-mcp"
-version = "0.1.0"
+version = "0.1.1"
 description = "MCP server: live job openings from company career pages (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, Workday). No API keys."
 readme = "README.md"
 requires-python = ">=3.10"
