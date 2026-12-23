@@ -16,7 +16,9 @@ jobs:
           python-version: "3.12"
       - run: pip install -e .
       - name: Offline tests
-        run: python tests/test_offline.py
+        run: |
+          python tests/test_offline.py
+          python tests/test_ashby_smartrecruiters.py
       - name: Live tests (real public job boards)
         run: python tests/test_live.py
       - name: Starts as an MCP stdio server
