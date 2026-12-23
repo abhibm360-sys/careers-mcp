@@ -89,6 +89,7 @@ To serve over Streamable HTTP instead, run `careers-mcp --http --port 8000`. The
 ## Need it hosted, or a different data source?
 
 - **Hosted:** this server's logic also runs as a pay-per-result tool on Apify ([Career Page Jobs Scraper](https://apify.com/abhi_b_m/career-page-jobs-scraper)), with scheduling, "only new jobs" monitoring and exports.
+- **Plain HTTP API:** the job-board lookup is also on RapidAPI as [Company Job Board Lookup](https://rapidapi.com/abhibm/api/company-job-board-lookup) (free tier of 100 requests a month; no job descriptions in that version).
 - **Custom servers:** I build custom MCP servers for other APIs and internal data: [custom MCP server gig on Fiverr](https://www.fiverr.com/s/qbjpNQd).
 
 ## Development
