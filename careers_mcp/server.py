@@ -34,7 +34,7 @@ INSTRUCTIONS = """Live job openings straight from company career pages.
 Workday boards are read one request at a time (Workday rate-limits), so large Workday searches take longer."""
 
 mcp = MCPServer(name="careers-mcp", title="Company Careers (live job openings)", instructions=INSTRUCTIONS,
-                version="0.1.1", website_url="https://github.com/abhibm360-sys/careers-mcp")
+                version="0.1.2", website_url="https://github.com/abhibm360-sys/careers-mcp")
 
 # All three tools only read public job-board APIs: nothing is written, no account is needed.
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=True)
